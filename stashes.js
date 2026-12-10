@@ -104,7 +104,8 @@ class StashView {
 }
 
 async function pickRoot(view, item) {
-  if (item instanceof RepoItem) return item.root;
+  const root = item?.root ?? item?.rootUri?.fsPath;
+  if (root) return root;
   const roots = view.roots();
   if (roots.length <= 1) return roots[0];
   const picked = await vscode.window.showQuickPick(
@@ -139,6 +140,7 @@ function registerStashCommands(context, view) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('gitHistory.stashChanges', stashChanges(false)),
+    vscode.commands.registerCommand('gitHistory.stashSourceControl', stashChanges(false)),
     vscode.commands.registerCommand('gitHistory.stashChangesUntracked', stashChanges(true)),
     vscode.commands.registerCommand('gitHistory.refreshStashes', () => view.refresh()),
     vscode.commands.registerCommand('gitHistory.applyStash', run(item =>

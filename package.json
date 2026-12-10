@@ -2,7 +2,7 @@
   "name": "git-history",
   "displayName": "Git History",
   "description": "File History, Line History, Stashes and Branch Changes views in the Source Control sidebar.",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "publisher": "epsylene",
   "license": "MIT",
   "repository": {
@@ -114,6 +114,12 @@
         "icon": "$(add)"
       },
       {
+        "command": "gitHistory.stashSourceControl",
+        "title": "Stash Changes",
+        "category": "Git History",
+        "icon": "$(git-stash)"
+      },
+      {
         "command": "gitHistory.stashChangesUntracked",
         "title": "Stash Changes (Include Untracked)",
         "category": "Git History"
@@ -209,6 +215,10 @@
         },
         {
           "command": "gitHistory.copyMessage",
+          "when": "false"
+        },
+        {
+          "command": "gitHistory.stashSourceControl",
           "when": "false"
         },
         {
@@ -410,6 +420,11 @@
         }
       ],
       "scm/title": [
+        {
+          "command": "gitHistory.stashSourceControl",
+          "when": "scmProvider == git",
+          "group": "navigation"
+        },
         {
           "command": "gitHistory.amendCommit",
           "when": "scmProvider == git",
