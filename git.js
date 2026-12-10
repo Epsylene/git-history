@@ -9,9 +9,9 @@ const LOG_ARGS = ['--no-show-signature', '--no-color', '--no-ext-diff', '--no-te
 // Record start, fields, then the end of the header (the patch or name-status follows).
 const FORMAT = '--format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%B%x1d';
 
-function git(cwd, args, okCodes = [0]) {
+function git(cwd, args, okCodes = [0], env = {}) {
   return new Promise((resolve, reject) => {
-    execFile('git', [...BASE_ARGS, ...args], { cwd, maxBuffer: 256 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile('git', [...BASE_ARGS, ...args], { cwd, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } }, (err, stdout, stderr) => {
       const code = err ? err.code : 0;
       if (okCodes.includes(code)) resolve(stdout);
       else reject(new Error((stderr || '').trim() || (stdout || '').trim() || err.message));
@@ -294,6 +294,72 @@ function commitFiles(root, commit) {
   return diffFiles(root, commit.parents[0] ?? '', commit.hash);
 }
 
+async function amendableCommits(root, limit) {
+  const [out, unpushed] = await Promise.all([
+    git(root, ['log', ...LOG_ARGS, '--first-parent', FORMAT, `-n${limit}`, 'HEAD']),
+    git(root, ['rev-list', 'HEAD', '--not', '--remotes']),
+  ]);
+  const local = new Set(unpushed.split('\n'));
+  const commits = records(out).map(({ commit }) => ({ ...commit, pushed: !local.has(commit.hash) }));
+  const merge = commits.findIndex(commit => commit.parents.length > 1);
+  return merge < 0 ? commits : commits.slice(0, Math.max(merge, 1));
+}
+
+const hasStaged = async root => (await git(root, ['diff', '--cached', '--name-only'])) !== '';
+
+const hasUnstaged = async (root, tracked) =>
+  (await git(root, ['status', '--porcelain', `--untracked-files=${tracked ? 'no' : 'normal'}`])) !== '';
+
+const stageAll = (root, tracked) => git(root, ['add', tracked ? '--update' : '--all']);
+
+async function gitPathExists(root, name) {
+  const file = (await git(root, ['rev-parse', '--git-path', name])).trim();
+  return fs.access(path.resolve(root, file)).then(() => true, () => false);
+}
+
+async function operationInProgress(root) {
+  const names = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'];
+  return (await Promise.all(names.map(name => gitPathExists(root, name)))).some(Boolean);
+}
+
+async function amend(root, hash, message) {
+  const head = await headSha(root);
+  if (hash === head) {
+    await git(root, ['commit', '--amend', ...(message ? ['-m', message] : ['--no-edit'])]);
+    return {};
+  }
+  const parent = await resolveRef(root, `${hash}^`);
+  const range = parent ? [`${parent}..${head}`] : [head];
+  const later = (await git(root, ['rev-list', '--reverse', '--topo-order', ...range])).trim().split('\n');
+  if (later.shift() !== hash) throw new Error('This commit can\'t be amended from the current branch.');
+  if ((await git(root, ['rev-list', '--merges', ...range])) !== '') throw new Error('Can\'t amend a commit at or before a merge.');
+  await git(root, ['commit', '--allow-empty', ...(message ? ['-m', `amend! ${hash}`, '-m', message] : ['-m', `fixup! ${hash}`])]);
+  const fixup = await headSha(root);
+  tmpDir ??= fs.mkdtemp(path.join(os.tmpdir(), 'git-history-'));
+  const todo = path.join(await tmpDir, `${tmpCount++}.todo`);
+  await fs.writeFile(todo, [`pick ${hash}`, `fixup ${message ? '-C ' : ''}${fixup}`, ...later.map(sha => `pick ${sha}`), ''].join('\n'));
+  try {
+    await git(root, ['rebase', '-i', '--no-autosquash', '--no-rebase-merges', '--no-update-refs', '--autostash', parent ?? '--root'], [0],
+      { GIT_SEQUENCE_EDITOR: `cp '${todo.split(path.sep).join('/')}'`, GIT_EDITOR: ':' });
+    return {};
+  } catch (err) {
+    if (!await gitPathExists(root, 'rebase-merge')) {
+      await git(root, ['reset', '--soft', head]);
+      throw err;
+    }
+    const conflicts = (await git(root, ['diff', '--name-only', '--diff-filter=U'])) !== '';
+    return { stopped: err.message, conflicts, head, fixup };
+  }
+}
+
+async function abortAmend(root, { head, fixup }) {
+  const origHead = (await git(root, ['rev-parse', '--git-path', 'rebase-merge/orig-head'])).trim();
+  const current = await fs.readFile(path.resolve(root, origHead), 'utf8').catch(() => '');
+  if (current.trim() !== fixup) throw new Error('This amend is no longer in progress.');
+  await git(root, ['rebase', '--abort']);
+  await git(root, ['reset', '--soft', head]);
+}
+
 async function cleanup() {
   if (tmpDir) await fs.rm(await tmpDir, { recursive: true, force: true });
 }
@@ -302,4 +368,5 @@ module.exports = {
   resolve, headSha, isTracked, hasChanges, show, fileHistory, lineHistory, diffHunks, mapRange,
   stashes, stashFiles, stashAction, stashPush,
   diffFiles, currentBranch, resolveRef, defaultBase, refs, branchChanges, commitFiles, cleanup,
+  amendableCommits, hasStaged, hasUnstaged, stageAll, operationInProgress, amend, abortAmend,
 };

@@ -2,7 +2,7 @@
   "name": "git-history",
   "displayName": "Git History",
   "description": "File History, Line History, Stashes and Branch Changes views in the Source Control sidebar.",
-  "version": "0.5.0",
+  "version": "0.6.1",
   "publisher": "epsylene",
   "license": "MIT",
   "repository": {
@@ -25,7 +25,9 @@
     "LICENSE",
     "README.md"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "extensionDependencies": [
     "vscode.git"
   ],
@@ -175,6 +177,12 @@
         "title": "Compare File with Branch or Tag…",
         "category": "Git History",
         "icon": "$(git-compare)"
+      },
+      {
+        "command": "gitHistory.amendCommit",
+        "title": "Commit (Amend Earlier)",
+        "category": "Git History",
+        "icon": "$(git-commit)"
       }
     ],
     "menus": {
@@ -394,6 +402,18 @@
           "command": "gitHistory.copyMessage",
           "when": "view == gitHistory.branch && viewItem == branchCommit",
           "group": "2_copy@2"
+        },
+        {
+          "command": "gitHistory.amendCommit",
+          "when": "view == gitHistory.branch && viewItem == branchCommit",
+          "group": "3_amend@1"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "gitHistory.amendCommit",
+          "when": "scmProvider == git",
+          "group": "2_main@9"
         }
       ]
     }

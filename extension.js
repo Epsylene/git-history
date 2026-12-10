@@ -4,6 +4,7 @@ const git = require('./git');
 
 const { SCHEME, revisionUri, contentProvider, short, debounce, CommitItem, pickRef } = require('./common');
 const { StashView, registerStashCommands, watchStashes } = require('./stashes');
+const { registerAmendCommand } = require('./amend');
 const { BranchView, registerBranchCommands, watchBranches } = require('./branch');
 
 class UncommittedItem extends vscode.TreeItem {
@@ -283,6 +284,7 @@ async function activate(context) {
   registerStashCommands(context, stashView);
   registerBranchCommands(context, branchView);
   if (api) {
+    registerAmendCommand(context, api);
     watchHeads(context, api, debounce(refreshAll, 250));
     watchStashes(context, stashView, api);
     watchBranches(context, branchView, api);

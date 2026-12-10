@@ -16,6 +16,8 @@ In the history views, click a commit to open its diff for the file. Right-click 
 
 The File History title bar's compare button (also **Git History: Compare File with Branch or Tag…** in the command palette) diffs the current file, unsaved edits included, with its version on a branch, tag, or any revision typed in (a hash, `HEAD~3`…). It follows renames between the two.
 
+**Commit (Amend Earlier)**, in the Commit button's dropdown, the Source Control `…` menu, the command palette and the right-click menu of Branch Changes' commits, is **Commit (Amend)** for any commit since the last merge: it adds the staged changes (or all changes if none are staged) to the commit you pick, then rebases the later ones on top. A message in the commit box replaces the commit's; leave it empty to keep it. If later commits conflict, resolve and continue as in any rebase, or press **Abort Amend** to get back to where you were, with the changes staged.
+
 `gitHistory.maxCommits` (default 100) sets how many commits load at once; "Load more…" fetches the next batch.
 
 The views can be dragged elsewhere (Explorer, panel…) or hidden from the Source Control `…` menu.
