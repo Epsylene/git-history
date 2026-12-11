@@ -2,7 +2,7 @@
   "name": "git-history",
   "displayName": "Git History",
   "description": "File History, Line History, Stashes and Branch Changes views in the Source Control sidebar.",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "publisher": "epsylene",
   "license": "MIT",
   "repository": {

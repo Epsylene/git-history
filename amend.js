@@ -1,4 +1,6 @@
 const vscode = require('vscode');
+const fs = require('fs/promises');
+const os = require('os');
 const path = require('path');
 const git = require('./git');
 const { short, ago } = require('./common');
@@ -41,6 +43,26 @@ async function saveFiles(root) {
   return (await Promise.all(dirty.map(doc => doc.save()))).every(Boolean);
 }
 
+async function editMessage(commit) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'git-history-'));
+  const file = path.join(dir, 'COMMIT_EDITMSG');
+  await fs.writeFile(file, `${commit.message}\n\n# Edit the message of ${short(commit.hash)}. Lines starting with '#' are ignored;\n# an empty message cancels the amend.\n`);
+  const uri = vscode.Uri.file(file).toString();
+  const isOpen = () => vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input?.uri?.toString() === uri));
+  try {
+    const closed = new Promise(resolve => {
+      const sub = vscode.window.tabGroups.onDidChangeTabs(() => {
+        if (!isOpen()) { sub.dispose(); resolve(); }
+      });
+    });
+    await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+    await closed;
+    return (await fs.readFile(file, 'utf8')).split('\n').filter(line => !line.startsWith('#')).join('\n').trim();
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function amendCommit(api, source) {
   const repo = await pickRepository(api, source);
   if (!repo) return;
@@ -52,17 +74,25 @@ async function amendCommit(api, source) {
   const staged = await git.hasStaged(root);
   const tracked = vscode.workspace.getConfiguration('git', repo.rootUri).get('smartCommitChanges') === 'tracked';
   const changes = staged || await git.hasUnstaged(root, tracked);
-  if (!changes && !message) {
+  const useEditor = !message && vscode.workspace.getConfiguration('git', repo.rootUri).get('useEditorAsCommitInput');
+  if (!changes && !message && !useEditor) {
     vscode.window.showInformationMessage('There are no changes to amend with. To only reword a commit, type its new message in the commit box.');
     return;
   }
   const what = !changes ? 'Reword' : `Add ${staged ? 'staged' : 'all'} changes${message ? ' and the new message' : ''} to`;
   const commit = source?.commit ?? await pickCommit(root, `${what}…`);
   if (!commit) return;
+  let newMessage = message;
+  if (useEditor) {
+    newMessage = await editMessage(commit);
+    if (!newMessage) return;
+    if (newMessage === commit.message) newMessage = '';
+    if (!changes && !newMessage) return;
+  }
 
   const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.SourceControl }, async () => {
     if (!staged && changes) await git.stageAll(root, tracked);
-    return git.amend(root, commit.hash, message);
+    return git.amend(root, commit.hash, newMessage);
   }).finally(() => repo.status());
   if (!result.stopped) {
     if (repo.inputBox.value.trim() === message) repo.inputBox.value = '';
