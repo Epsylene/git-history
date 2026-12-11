@@ -1,0 +1,25 @@
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          gh release view "$tag" >/dev/null 2>&1 && exit 0
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          git log --format='- %s' ${prev:+$prev..}HEAD > notes.md
+          npm run package
+          gh release create "$tag" git-history.vsix --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
